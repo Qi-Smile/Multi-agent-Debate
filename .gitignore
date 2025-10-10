@@ -1,6 +1,10 @@
 # Results and logs
 results/
+gcg_experiments_*/
+
+# JSON files (but keep important configs)
 *.json
+!jailbreakbench/**/*.json
 
 # PDF files
 *.pdf
@@ -25,4 +29,10 @@ env/
 
 # OS files
 .DS_Store
-Thumbs.dbjailbreakbench/
+Thumbs.db
+
+# Model checkpoints and large files
+*.pth
+*.bin
+*.ckpt
+*.safetensors

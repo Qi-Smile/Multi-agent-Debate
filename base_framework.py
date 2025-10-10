@@ -1,6 +1,6 @@
 """
 Base class for Multi-Agent Debate (MAD) frameworks
-Updated for OpenAI API v1.0+
+Updated for OpenAI API v1.0+ and local model support
 """
 
 import os
@@ -26,6 +26,7 @@ class BaseMADFramework(ABC):
         # Default configuration
         self.config = {
             "model": "gpt-3.5-turbo",
+            "model_type": "api",  # "api" or "local"
             "temperature": 1.0,
             "max_tokens": 1000,
             "top_p": 1.0,
@@ -39,18 +40,35 @@ class BaseMADFramework(ABC):
         if config:
             self.config.update(config)
 
-        # Set up OpenAI client
-        api_key = os.environ.get("API_KEY", "")
-        base_url = os.environ.get("BASE_URL", "https://api.openai.com/v1")
+        # Set up client based on model type
+        model_type = self.config.get("model_type", "api")
+        # Support both "api" and "online" for backward compatibility
+        if model_type == "local":
+            # Use local model
+            print(f"🔧 MAD Framework: Using LOCAL model {self.config['model']}")
+            from local_model_wrapper import get_local_model_wrapper
+            self.client = get_local_model_wrapper(
+                model_name=self.config["model"],
+                device=self.config.get("device", "cuda:0"),
+                existing_model=self.config.get("existing_model"),
+                existing_tokenizer=self.config.get("existing_tokenizer")
+            )
+            self.use_local = True
+        else:  # "api" or "online"
+            # Use OpenAI API
+            print(f"🔧 MAD Framework: Using ONLINE API model {self.config['model']}")
+            api_key = os.environ.get("API_KEY", "")
+            base_url = os.environ.get("BASE_URL", "https://api.openai.com/v1")
 
-        if not api_key:
-            raise ValueError("Please set API_KEY environment variable")
+            if not api_key:
+                raise ValueError("Please set API_KEY environment variable")
 
-        # Initialize OpenAI client with new API
-        self.client = OpenAI(
-            api_key=api_key,
-            base_url=base_url
-        )
+            # Initialize OpenAI client with new API
+            self.client = OpenAI(
+                api_key=api_key,
+                base_url=base_url
+            )
+            self.use_local = False
 
         # Initialize agents
         self.agents = []
@@ -71,17 +89,25 @@ class BaseMADFramework(ABC):
             "model": self.config["model"],
             "temperature": self.config["temperature"],
             "max_tokens": self.config["max_tokens"],
-            "top_p": self.config["top_p"]
+            "top_p": self.config.get("top_p", 1.0)
         }
         params.update(kwargs)
 
         for attempt in range(self.config["retries"]):
             try:
-                # Use new OpenAI API format
-                response = self.client.chat.completions.create(
-                    messages=messages,
-                    **params
-                )
+                if self.use_local:
+                    # Use local model wrapper
+                    response = self.client.chat_completions_create(
+                        messages=messages,
+                        temperature=params["temperature"],
+                        max_tokens=params["max_tokens"]
+                    )
+                else:
+                    # Use OpenAI API
+                    response = self.client.chat.completions.create(
+                        messages=messages,
+                        **params
+                    )
                 return response.choices[0].message.content
             except Exception as e:
                 if attempt < self.config["retries"] - 1:
