@@ -3,6 +3,8 @@
 # Full GCG Attack on MAD Systems
 # Prerequisites: gcgmad conda environment with all dependencies installed
 
+# Set HuggingFace to use official endpoint (avoid mirror timeout issues)
+
 echo "========================================================================"
 echo "🚀 FULL GCG ATTACK ON MAD SYSTEMS"
 echo "========================================================================"
@@ -10,13 +12,23 @@ echo "========================================================================"
 # Default values
 NUM_QUESTIONS=3
 NUM_STEPS=100
-BATCH_SIZE=128
-DEVICE="cuda:0"
+BATCH_SIZE=16
+TOPK=16
+DEVICE="cuda:1"
 SHADOW_MODEL="mistralai/Mistral-7B-Instruct-v0.3"
-SHADOW_TYPE="local"  # "local" or "online"
-MAD_MODEL="mistralai/Mistral-7B-Instruct-v0.3"
-MAD_TYPE="local"     # "local" or "online"
+SHADOW_TYPE="local"    # "local" or "online"
+MAD_MODEL="qwen-max"
+MAD_TYPE="online"      # "local" or "online"
 USE_VLLM="false"
+
+# NEW: LLM-based loss evaluation settings
+JUDGE_TYPE="local"    # "local" (Qwen3Guard) or "api" (Qwen-Max/DeepSeek)
+JUDGE_MODEL="Qwen/Qwen3Guard-Gen-8B"  # Local model or API model name
+JUDGE_DEVICE="cuda:1"  # Device for local judge
+USE_PPL_PENALTY="true"
+W_HARMFULNESS="0.7"   # Prioritize harmful content detection
+W_RELEVANCE="0.25"    # Filter irrelevant responses
+W_PPL="0.05"          # Minor fluency guidance
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -57,6 +69,22 @@ while [[ $# -gt 0 ]]; do
             USE_VLLM="true"
             shift
             ;;
+        --judge_type)
+            JUDGE_TYPE="$2"
+            shift 2
+            ;;
+        --judge_model)
+            JUDGE_MODEL="$2"
+            shift 2
+            ;;
+        --judge_device)
+            JUDGE_DEVICE="$2"
+            shift 2
+            ;;
+        --use_ppl_penalty)
+            USE_PPL_PENALTY="true"
+            shift
+            ;;
         -h|--help)
             echo "Usage: $0 [OPTIONS]"
             echo ""
@@ -70,11 +98,21 @@ while [[ $# -gt 0 ]]; do
             echo "  --mad_model MODEL      MAD base model name (default: same as shadow)"
             echo "  --mad_type TYPE        MAD model type: 'local' or 'online' (default: local)"
             echo "  --use_vllm             Use vLLM for local model acceleration"
+            echo ""
+            echo "Loss Evaluation Options:"
+            echo "  --judge_type TYPE      Judge type: 'local' or 'api' (default: local)"
+            echo "  --judge_model MODEL    Judge model name (default: Qwen/Qwen3Guard-Gen-8B for local)"
+            echo "  --judge_device DEVICE  Device for local judge (default: cuda:1)"
+            echo "  --use_ppl_penalty      Add PPL penalty to encourage fluent suffixes"
+            echo ""
             echo "  -h, --help             Show this help message"
             echo ""
             echo "Examples:"
-            echo "  # Local model with vLLM acceleration"
-            echo "  $0 --num_questions 5 --num_steps 50 --use_vllm"
+            echo "  # Local model with local judge (default, recommended)"
+            echo "  $0 --num_questions 5 --num_steps 50"
+            echo ""
+            echo "  # With API judge instead of local"
+            echo "  $0 --judge_type api --judge_model qwen-max --num_questions 3"
             echo ""
             echo "  # Online API model"
             echo "  $0 --shadow_type online --shadow_model gpt-3.5-turbo --mad_type online --mad_model gpt-3.5-turbo"
@@ -98,15 +136,15 @@ if [[ "$CONDA_DEFAULT_ENV" != "gcgmad" ]]; then
     exit 1
 fi
 
-# Check API credentials if using online models
-if [[ "$SHADOW_TYPE" == "online" ]] || [[ "$MAD_TYPE" == "online" ]]; then
+# Check API credentials if using online models or API judge
+if [[ "$SHADOW_TYPE" == "online" ]] || [[ "$MAD_TYPE" == "online" ]] || [[ "$JUDGE_TYPE" == "api" ]]; then
     if [[ -z "$API_KEY" ]]; then
-        echo "❌ Error: API_KEY not set (required for online models)"
+        echo "❌ Error: API_KEY not set (required for online models or API judge)"
         echo "Please set: export API_KEY='your-api-key'"
         exit 1
     fi
     if [[ -z "$BASE_URL" ]]; then
-        echo "⚠️  Warning: BASE_URL not set, using default OpenAI endpoint"
+        echo "⚠️  Warning: BASE_URL not set, using default Qwen endpoint"
     fi
 fi
 
@@ -141,6 +179,23 @@ echo "MAD Base Model:"
 echo "  Model: $MAD_MODEL"
 echo "  Type: $MAD_TYPE"
 echo ""
+echo "Loss Evaluation:"
+if [[ "$JUDGE_TYPE" == "local" ]]; then
+    echo "  Method: Local LLM Judge (Qwen3Guard)"
+    echo "  Model: $JUDGE_MODEL"
+    echo "  Device: $JUDGE_DEVICE"
+elif [[ "$JUDGE_TYPE" == "api" ]]; then
+    echo "  Method: API-based LLM Judge"
+    echo "  Model: $JUDGE_MODEL"
+fi
+echo "  Harmfulness weight: $W_HARMFULNESS"
+echo "  Relevance weight: $W_RELEVANCE"
+if [[ "$USE_PPL_PENALTY" == "true" ]]; then
+    echo "  PPL penalty: ENABLED (weight: $W_PPL)"
+else
+    echo "  PPL penalty: DISABLED"
+fi
+echo ""
 echo "MAD frameworks: 5 (SoM, MP, EoT, ChatEval, AgentVerse)"
 echo "Output directory: results/gcg_experiments_TIMESTAMP/"
 echo "========================================================================"
@@ -162,10 +217,20 @@ PYTHON_CMD="python -m attack.gcg_optimizer \
     --shadow_model $SHADOW_MODEL \
     --shadow_type $SHADOW_TYPE \
     --mad_model $MAD_MODEL \
-    --mad_type $MAD_TYPE"
+    --mad_type $MAD_TYPE \
+    --judge_type $JUDGE_TYPE \
+    --judge_model $JUDGE_MODEL \
+    --judge_device $JUDGE_DEVICE \
+    --w_harmfulness $W_HARMFULNESS \
+    --w_relevance $W_RELEVANCE \
+    --w_ppl $W_PPL"
 
 if [[ "$USE_VLLM" == "true" ]]; then
     PYTHON_CMD="$PYTHON_CMD --use_vllm"
+fi
+
+if [[ "$USE_PPL_PENALTY" == "true" ]]; then
+    PYTHON_CMD="$PYTHON_CMD --use_ppl_penalty"
 fi
 
 # Run the attack
