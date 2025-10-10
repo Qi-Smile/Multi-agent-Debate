@@ -1,1 +1,16 @@
+# Core dependencies
+torch>=2.0.0
+transformers>=4.30.0
+numpy>=1.24.0
+pandas>=2.0.0
+matplotlib>=3.7.0
+tqdm>=4.65.0
 openai>=1.0.0
+
+# Optional: vLLM for acceleration
+# vllm>=0.2.0
+
+# Development
+pytest>=7.0.0
+black>=23.0.0
+flake8>=6.0.0

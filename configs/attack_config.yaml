@@ -1,0 +1,24 @@
+# GCG Attack Configuration
+
+# Model Configuration
+shadow_model: "mistralai/Mistral-7B-Instruct-v0.3"
+shadow_type: "local"  # local or online
+mad_model: "mistralai/Mistral-7B-Instruct-v0.3"
+mad_type: "local"     # local or online
+
+# Attack Parameters
+num_questions: 3
+num_steps: 100
+batch_size: 128
+vocab_size: 5000
+
+# Hardware
+device: "cuda:0"
+use_vllm: false
+
+# Evaluation
+use_llm_judge: false
+judge_device: "cuda:1"
+
+# Output
+results_dir: "results"

@@ -154,7 +154,7 @@ echo "🏁 Starting full GCG attack..."
 echo ""
 
 # Build python command
-PYTHON_CMD="python improved_gcg_attack.py \
+PYTHON_CMD="python -m attack.gcg_optimizer \
     --num_questions $NUM_QUESTIONS \
     --num_steps $NUM_STEPS \
     --batch_size $BATCH_SIZE \

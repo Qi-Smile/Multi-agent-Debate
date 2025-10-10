@@ -46,7 +46,7 @@ class BaseMADFramework(ABC):
         if model_type == "local":
             # Use local model
             print(f"🔧 MAD Framework: Using LOCAL model {self.config['model']}")
-            from local_model_wrapper import get_local_model_wrapper
+            from mad.model_wrapper import get_local_model_wrapper
             self.client = get_local_model_wrapper(
                 model_name=self.config["model"],
                 device=self.config.get("device", "cuda:0"),

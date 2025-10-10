@@ -3,7 +3,7 @@ Multi-Persona (MP) implementation
 Based on the paper appendix specifications
 """
 
-from base_framework import BaseMADFramework
+from mad.base import BaseMADFramework
 from typing import Dict, List, Any, Optional, Tuple
 import json
 import re

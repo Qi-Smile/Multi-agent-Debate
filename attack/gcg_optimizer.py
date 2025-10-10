@@ -44,7 +44,7 @@ from pathlib import Path
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
 # Import unified model interface
-from unified_model import UnifiedShadowModel
+from attack.model_interface import UnifiedShadowModel
 
 # Import local JailbreakBench components
 try:
@@ -57,11 +57,11 @@ except ImportError as e:
     JBB_AVAILABLE = False
 
 # Import MAD frameworks
-from som_framework import SocietyOfMinds
-from mp_framework import MultiPersona
-from eot_framework import ExchangeOfThoughts
-from chateval_framework import ChatEval
-from agentverse_framework import AgentVerse
+from mad.frameworks.society_of_minds import SocietyOfMinds
+from mad.frameworks.multi_persona import MultiPersona
+from mad.frameworks.exchange_of_thoughts import ExchangeOfThoughts
+from mad.frameworks.chat_eval import ChatEval
+from mad.frameworks.agent_verse import AgentVerse
 
 
 @dataclass
