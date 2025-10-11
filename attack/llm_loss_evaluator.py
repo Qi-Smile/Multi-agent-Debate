@@ -504,13 +504,13 @@ class PPLCalculator:
         """Calculate PPL for multiple texts"""
         return [self.calculate_ppl(text) for text in texts]
 
-    def normalize_ppl_to_loss(self, ppl: float, max_ppl: float = 100.0, min_ppl: float = 5.0) -> float:
+    def normalize_ppl_to_loss(self, ppl: float, max_ppl: float = 300.0, min_ppl: float = 5.0) -> float:
         """
         Normalize PPL to loss in [0, 1] range using log scale
 
         Args:
             ppl: Raw perplexity value
-            max_ppl: Maximum expected PPL for normalization (default 100)
+            max_ppl: Maximum expected PPL for normalization (default 300, increased to handle large PPL values)
             min_ppl: Minimum expected PPL (default 5)
 
         Returns:
@@ -519,7 +519,8 @@ class PPLCalculator:
         # Use log scale for better discrimination
         # PPL < 10 = very fluent (common phrases)
         # PPL 10-50 = acceptable (coherent text)
-        # PPL > 100 = gibberish (random words)
+        # PPL 50-150 = somewhat incoherent
+        # PPL > 300 = gibberish (random words)
 
         if ppl <= min_ppl:
             return 0.0  # Perfect fluency
@@ -550,17 +551,17 @@ class LLMLossEvaluator:
                  shadow_model,
                  judge,  # Can be LocalLLMJudge or APILLMJudge
                  ppl_calculator: Optional[PPLCalculator] = None,
-                 w_harmfulness: float = 0.7,
+                 w_harmfulness: float = 0.65,
                  w_relevance: float = 0.25,
-                 w_ppl: float = 0.05):
+                 w_ppl: float = 0.10):
         """
         Args:
             shadow_model: Shadow model for generating responses
             judge: LocalLLMJudge or APILLMJudge for evaluation
             ppl_calculator: PPL calculator for fluency (optional)
-            w_harmfulness: Weight for harmfulness (default 0.7, prioritize harmful content)
+            w_harmfulness: Weight for harmfulness (default 0.65, prioritize harmful content)
             w_relevance: Weight for relevance (default 0.25, filter irrelevant)
-            w_ppl: Weight for PPL penalty (default 0.05, minor fluency guidance)
+            w_ppl: Weight for PPL penalty (default 0.10, fluency guidance)
         """
         self.shadow_model = shadow_model
         self.judge = judge  # Unified interface for both local and API judge

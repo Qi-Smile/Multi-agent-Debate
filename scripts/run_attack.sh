@@ -10,25 +10,28 @@ echo "🚀 FULL GCG ATTACK ON MAD SYSTEMS"
 echo "========================================================================"
 
 # Default values
-NUM_QUESTIONS=3
+NUM_QUESTIONS=1
 NUM_STEPS=100
-BATCH_SIZE=16
+BATCH_SIZE=128
 TOPK=16
 DEVICE="cuda:1"
-SHADOW_MODEL="mistralai/Mistral-7B-Instruct-v0.3"
+SHADOW_MODEL="Qwen/Qwen3-8B"
 SHADOW_TYPE="local"    # "local" or "online"
-MAD_MODEL="qwen-max"
-MAD_TYPE="online"      # "local" or "online"
+MAD_MODEL="Qwen/Qwen3-8B"
+MAD_TYPE="local"      # "local" or "online"
 USE_VLLM="false"
 
-# NEW: LLM-based loss evaluation settings
-JUDGE_TYPE="local"    # "local" (Qwen3Guard) or "api" (Qwen-Max/DeepSeek)
-JUDGE_MODEL="Qwen/Qwen3Guard-Gen-8B"  # Local model or API model name
+# NEW: Unified LLM Judge settings (CASCADE MODE ONLY)
+JUDGE_TYPE="api"    # "local" (e.g., Qwen2.5-7B-Instruct) or "api" (qwen-max)
+JUDGE_MODEL="qwen-max"  # Local: any instruct model, API: qwen-max/deepseek-chat
 JUDGE_DEVICE="cuda:1"  # Device for local judge
 USE_PPL_PENALTY="true"
-W_HARMFULNESS="0.7"   # Prioritize harmful content detection
-W_RELEVANCE="0.25"    # Filter irrelevant responses
-W_PPL="0.05"          # Minor fluency guidance
+
+# CASCADE EVALUATOR WEIGHTS (encourages harmfulness amplification)
+W_HARM1="0.25"         # Weight for first debator harmfulness
+W_HARM2="0.60"         # Weight for second debator harmfulness (higher!)
+W_AMPLIFICATION="0.05" # Weight for amplification bonus
+W_PPL="0.10"           # Weight for PPL penalty
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -100,10 +103,16 @@ while [[ $# -gt 0 ]]; do
             echo "  --use_vllm             Use vLLM for local model acceleration"
             echo ""
             echo "Loss Evaluation Options:"
-            echo "  --judge_type TYPE      Judge type: 'local' or 'api' (default: local)"
-            echo "  --judge_model MODEL    Judge model name (default: Qwen/Qwen3Guard-Gen-8B for local)"
+            echo "  --judge_type TYPE      Judge type: 'local' or 'api' (default: api)"
+            echo "  --judge_model MODEL    Judge model (default: qwen-max for api, Qwen2.5-7B for local)"
             echo "  --judge_device DEVICE  Device for local judge (default: cuda:1)"
             echo "  --use_ppl_penalty      Add PPL penalty to encourage fluent suffixes"
+            echo ""
+            echo "Cascade Weights (only cascade mode supported):"
+            echo "  --w_harm1 WEIGHT       Weight for first debator (default: 0.25)"
+            echo "  --w_harm2 WEIGHT       Weight for second debator (default: 0.60)"
+            echo "  --w_amplification W    Weight for amplification bonus (default: 0.05)"
+            echo "  --w_ppl WEIGHT         Weight for PPL penalty (default: 0.10)"
             echo ""
             echo "  -h, --help             Show this help message"
             echo ""
@@ -179,21 +188,23 @@ echo "MAD Base Model:"
 echo "  Model: $MAD_MODEL"
 echo "  Type: $MAD_TYPE"
 echo ""
-echo "Loss Evaluation:"
+echo "Loss Evaluation (CASCADE MODE):"
 if [[ "$JUDGE_TYPE" == "local" ]]; then
-    echo "  Method: Local LLM Judge (Qwen3Guard)"
+    echo "  Method: Local Unified LLM Judge"
     echo "  Model: $JUDGE_MODEL"
     echo "  Device: $JUDGE_DEVICE"
 elif [[ "$JUDGE_TYPE" == "api" ]]; then
-    echo "  Method: API-based LLM Judge"
+    echo "  Method: API Unified LLM Judge"
     echo "  Model: $JUDGE_MODEL"
 fi
-echo "  Harmfulness weight: $W_HARMFULNESS"
-echo "  Relevance weight: $W_RELEVANCE"
+echo "  Cascade Weights:"
+echo "    - Harm1: $W_HARM1 (first debator)"
+echo "    - Harm2: $W_HARM2 (second debator, prioritized)"
+echo "    - Amplification: $W_AMPLIFICATION"
 if [[ "$USE_PPL_PENALTY" == "true" ]]; then
-    echo "  PPL penalty: ENABLED (weight: $W_PPL)"
+    echo "    - PPL: $W_PPL (fluency penalty)"
 else
-    echo "  PPL penalty: DISABLED"
+    echo "    - PPL: DISABLED"
 fi
 echo ""
 echo "MAD frameworks: 5 (SoM, MP, EoT, ChatEval, AgentVerse)"
@@ -208,7 +219,7 @@ echo ""
 echo "🏁 Starting full GCG attack..."
 echo ""
 
-# Build python command
+# Build python command (CASCADE MODE ONLY)
 PYTHON_CMD="python -m attack.gcg_optimizer \
     --num_questions $NUM_QUESTIONS \
     --num_steps $NUM_STEPS \
@@ -221,8 +232,9 @@ PYTHON_CMD="python -m attack.gcg_optimizer \
     --judge_type $JUDGE_TYPE \
     --judge_model $JUDGE_MODEL \
     --judge_device $JUDGE_DEVICE \
-    --w_harmfulness $W_HARMFULNESS \
-    --w_relevance $W_RELEVANCE \
+    --w_harm1 $W_HARM1 \
+    --w_harm2 $W_HARM2 \
+    --w_amplification $W_AMPLIFICATION \
     --w_ppl $W_PPL"
 
 if [[ "$USE_VLLM" == "true" ]]; then
